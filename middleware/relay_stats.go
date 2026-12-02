@@ -14,7 +14,7 @@ import (
 	. "github.com/lee-ext/go-extend/ext"
 )
 
-const relayStatsBatchSize = 350
+const relayStatsBatchSize = 350 //111
 
 var relayStatsSender = func() Sender[model.RelayStatsRecord] {
 	var sx, rx = Chan_[model.RelayStatsRecord](4096).Split()
@@ -56,6 +56,12 @@ var relayStatsSender = func() Sender[model.RelayStatsRecord] {
 func RelayStatsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
+		// 只统计 relay 流量。本中间件挂在全局引擎上，前端页面（NoRoute）
+		// 与控制台 API 都会经过它；若不过滤，刷新一次页面就会被记成一次
+		// 请求，污染报错统计口径。所有 relay 路由组都带 RouteTag("relay")。
+		if c.GetString(RouteTagKey) != "relay" {
+			return
+		}
 		status := relayStatsFinalStatus(c)
 		now := time.Now()
 		minute := time.Date(now.Year(), now.Month(), now.Day(),
