@@ -21,6 +21,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/trace"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -567,6 +568,15 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 
 	common2.SetContextKey(c, appconstant.ContextKeyUpstreamRequestOrigin, req.URL.Scheme+"://"+req.URL.Host)
+	// 这里是所有 adaptor 的唯一出站漏斗：模型映射、参数覆盖、协议转换
+	// 都已在上游完成，此时看到的 req 才是平台真正发给上游的请求。
+	attempt := trace.AttemptOf(c, info.RetryIndex)
+	if attempt != nil {
+		attempt.NoteUpstream(req.Method, common.SanitizeURLForLog(req.URL.String()))
+		// 此刻 req.Body 就是平台真正要发出去的字节，再往后就被 transport 消费了。
+		attempt.CaptureRequestBody(req)
+	}
+
 	resp, err := relayClient.Do(req)
 	if err != nil {
 		// A url.Error quotes the request URL, whose query may carry a
@@ -575,6 +585,9 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) && urlErr.Err != nil {
 			reason = fmt.Sprintf("%s %s: %v", urlErr.Op, req.URL.Host, urlErr.Err)
+		}
+		if attempt != nil {
+			attempt.NoteTransportError(reason)
 		}
 		logger.LogError(c, common2.LogText("do request failed: %s", reason))
 		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
@@ -594,6 +607,11 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 
 	if upID := resp.Header.Get(common2.RequestIdKey); upID != "" {
 		c.Set(common2.UpstreamRequestIdKey, upID)
+	}
+	if attempt != nil {
+		attempt.NoteUpstreamResponse(resp.StatusCode, resp.Header.Get(common2.RequestIdKey))
+		// 旁挂响应体：只读不写，不改变 SSE 事件顺序与 Flush 时机。
+		attempt.CaptureResponseBody(resp)
 	}
 
 	// The transport closes req.Body once it has written it. Closing it here

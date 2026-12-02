@@ -28,6 +28,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/trace"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -103,6 +104,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	defer func() {
 		if newAPIError != nil {
 			service.RecordRequestPolicyTermination(c, newAPIError)
+			// 追踪记录最终返回给客户端的错误，必须在 SetMessage 拼接
+			// request_id 之前取值，避免把 ID 重复写进追踪。
+			trace.NoteFailure(c, string(newAPIError.GetErrorCode()), common.LocalLogPreview(newAPIError.Error()))
 			logger.LogError(c, common.LogText("relay error: %s", common.LocalLogPreview(newAPIError.Error())))
 			newAPIError.SetMessage(common.MessageWithRequestId(newAPIError.Error(), requestId))
 			upstreamURLs := common.UpstreamAddresses(c)
@@ -229,6 +233,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		c.Request.Body = io.NopCloser(bodyStorage)
 
+		// 一次真实的上游调用从请求体就绪开始，序号与 relayInfo.RetryIndex 一致（0 基）。
+		attempt := trace.BeginAttempt(c, relayInfo, channel.Id, channel.Name,
+			common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex))
+
 		// The request plugins' reply checks read the answer this attempt
 		// writes; without a reply instance nothing changes.
 		finishReply := requestplugin.Reply(c, relayFormat, relayInfo)
@@ -245,6 +253,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		finishReply()
 
 		if newAPIError == nil {
+			attempt.Finish("", "", "stop", "request_completed")
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
 			relayInfo.LastError = nil
 			return
@@ -254,6 +263,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.LastError = newAPIError
 
 		decision := service.DecideRelayRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry())
+		// 必须在下一轮循环重置 StreamStatus 之前收敛本次尝试，否则最后一次
+		// 失败的流状态会被清掉。
+		attempt.Finish(string(newAPIError.GetErrorCode()), service.RelayErrorSource(newAPIError),
+			decision.Action, decision.Reason)
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
 

@@ -19,6 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import { api } from '@/lib/api'
 
 import type {
+  ErrorStatsDetail,
+  ErrorStatsDimension,
+  ErrorStatsResult,
   FlowQuotaDataItem,
   QuotaDataItem,
   UptimeGroupResult,
@@ -81,6 +84,39 @@ export async function getFlowQuotaDates(
     data?: FlowQuotaDataItem[]
     message?: string
   }>(endpoint, { params })
+  return res.data
+}
+
+// Get final error statistics within a time range (admin/operator only).
+export async function getErrorStatsSummary(params: {
+  start_timestamp: number
+  end_timestamp: number
+  status_codes?: string
+  user_id?: number
+  model_name?: string
+  dimension: ErrorStatsDimension
+}) {
+  const res = await api.get<{ success: boolean; data: ErrorStatsResult }>(
+    '/api/data/error-stats',
+    { params }
+  )
+  return res.data
+}
+
+// Get paged final error detail records (admin/operator only).
+export async function getErrorStatsDetail(params: {
+  start_timestamp: number
+  end_timestamp: number
+  status_codes?: string
+  user_id?: number
+  model_name?: string
+  page: number
+  page_size: number
+}) {
+  const res = await api.get<{
+    success: boolean
+    data: { items: ErrorStatsDetail[]; total: number }
+  }>('/api/data/error-stats/detail', { params })
   return res.data
 }
 

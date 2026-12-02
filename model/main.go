@@ -238,7 +238,11 @@ func InitLogDB() (err error) {
 		common.SetLogDatabaseType(common.MainDatabaseType())
 		initCol()
 		if common.IsMasterNode {
-			return MigrateAuditLogs()
+			if err := MigrateAuditLogs(); err != nil {
+				return err
+			}
+			// 未单独配置日志库时 LOG_DB 就是主库，报文表也要在主库建出来。
+			return MigrateTracePayloads()
 		}
 		return
 	}
@@ -370,6 +374,8 @@ func migrateDB() error {
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
 		&PerfMetric{},
+		&APIUserModelMinute{},
+		&APIErrorStatusMinute{},
 		&SystemInstance{},
 		&SystemTask{},
 		&SystemTaskLock{},
@@ -398,11 +404,19 @@ func migrateDB() error {
 			return err
 		}
 	}
+	// 追踪表使用 PostgreSQL 原生类型，不放进上面的 AutoMigrate 列表：
+	// 该列表里的表必须同时能在 SQLite 单测环境建表。
+	if err := MigrateTraceTables(); err != nil {
+		return err
+	}
 	return nil
 }
 
 func migrateLOGDB() error {
 	if err := MigrateAuditLogs(); err != nil {
+		return err
+	}
+	if err := MigrateTracePayloads(); err != nil {
 		return err
 	}
 	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {

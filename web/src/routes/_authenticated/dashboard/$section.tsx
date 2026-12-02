@@ -22,7 +22,10 @@ import { Dashboard } from '@/features/dashboard'
 import {
   DASHBOARD_SECTION_IDS,
   DASHBOARD_DEFAULT_SECTION,
+  ADMIN_ONLY_SECTIONS,
 } from '@/features/dashboard/section-registry'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/dashboard/$section')({
   beforeLoad: ({ params }) => {
@@ -32,6 +35,14 @@ export const Route = createFileRoute('/_authenticated/dashboard/$section')({
         to: '/dashboard/$section',
         params: { section: DASHBOARD_DEFAULT_SECTION },
       })
+    }
+
+    const { auth } = useAuthStore.getState()
+    if (
+      ADMIN_ONLY_SECTIONS.has(params.section) &&
+      (!auth.user || auth.user.role < ROLE.ADMIN)
+    ) {
+      throw redirect({ to: '/403' })
     }
   },
   component: Dashboard,

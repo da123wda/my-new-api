@@ -213,6 +213,49 @@ export interface UserChartsFilters {
 }
 
 // ============================================================================
+// Error Monitoring Types
+// ============================================================================
+
+export interface ErrorStatsByUser {
+  user_id: number
+  username: string
+  total: number
+  errors: number
+  error_rate: number
+}
+
+export interface ErrorStatsByModel {
+  model_name: string
+  total: number
+  errors: number
+  error_rate: number
+}
+
+export interface ErrorStatsByStatus {
+  http_status: number
+  count: number
+}
+
+export type ErrorStatsDimension = 'status' | 'model' | 'user'
+
+export interface ErrorStatsResult {
+  total_requests: number
+  total_errors: number
+  error_rate: number
+  rows: ErrorStatsByStatus[] | ErrorStatsByModel[] | ErrorStatsByUser[]
+}
+
+export interface ErrorStatsDetail {
+  request_id: string
+  bucket_ts: number
+  user_id: number
+  username: string
+  model_name: string
+  http_status: number
+  created_at: number
+}
+
+// ============================================================================
 // API Info Types
 // ============================================================================
 

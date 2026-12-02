@@ -248,8 +248,17 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/log/self/search":                  accessTokenScopeRule("usage:read"),
 	"GET /api/log/export":                       accessTokenScopeRule("log:read"),
 	"GET /api/log/self/export":                  accessTokenScopeRule("usage:read"),
+
+	// router/api-router.go: /api/trace（请求链路追踪，报文含 prompt，沿用 log:read）
+	"GET /api/trace":                     accessTokenScopeRule("log:read"),
+	"GET /api/trace/":                    accessTokenScopeRule("log:read"),
+	"GET /api/trace/stats":               accessTokenScopeRule("log:read"),
+	"GET /api/trace/:request_id":         accessTokenScopeRule("log:read"),
+	"GET /api/trace/:request_id/payload": accessTokenScopeRule("log:read"),
 	"GET /api/data/":                            accessTokenScopeRule("log:read"),
 	"GET /api/data/perf-metrics/summary":        accessTokenScopeRule("log:read"),
+	"GET /api/data/error-stats":                 accessTokenScopeRule("log:read"),
+	"GET /api/data/error-stats/detail":          accessTokenScopeRule("log:read"),
 	"GET /api/data/users":                       accessTokenScopeRule("log:read"),
 	"GET /api/data/self":                        accessTokenScopeRule("usage:read"),
 	"GET /api/data/flow":                        accessTokenScopeRule("log:read"),

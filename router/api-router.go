@@ -340,6 +340,20 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/self/export", middleware.UserAuth(), controller.ExportUserLogs)
 		logRoute.GET("/self/search", middleware.UserAuth(), middleware.SearchRateLimit(), controller.SearchUserLogs)
 
+		// 请求链路追踪：列表与详情只读主库元数据，报文按需点查日志库。
+		// 报文正文包含用户 prompt，读取会写一条管理审计。
+		traceRoute := apiRouter.Group("/trace")
+		traceRoute.Use(middleware.DisableCache(), middleware.AdminAuth())
+		{
+			traceRoute.GET("/", controller.GetTraces)
+			traceRoute.GET("/stats", controller.GetTraceStats)
+			traceRoute.GET("/:request_id", controller.GetTraceDetail)
+			traceRoute.GET("/:request_id/payload", controller.GetTracePayload)
+		}
+		// gin 的 RedirectTrailingSlash 会给无斜杠路径返回 301；前端和 curl
+		// 通常直接请求 /api/trace，显式注册避免多一次重定向。
+		apiRouter.GET("/trace", middleware.DisableCache(), middleware.AdminAuth(), controller.GetTraces)
+
 		systemTaskRoute := apiRouter.Group("/system-task")
 		systemTaskRoute.Use(middleware.RootAuth())
 		{
@@ -360,6 +374,8 @@ func SetApiRouter(router *gin.Engine) {
 
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/perf-metrics/summary", middleware.DisableCache(), middleware.AdminAuth(), controller.GetDashboardPerfMetricsSummary)
+		dataRoute.GET("/error-stats", middleware.DisableCache(), middleware.AdminAuth(), controller.GetErrorStatsSummary)
+		dataRoute.GET("/error-stats/detail", middleware.DisableCache(), middleware.AdminAuth(), controller.GetErrorStatsDetail)
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)
 		dataRoute.GET("/users", middleware.AdminAuth(), controller.GetQuotaDatesByUser)
 		dataRoute.GET("/self", middleware.UserAuth(), controller.GetUserQuotaDates)
